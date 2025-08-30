@@ -1,5 +1,5 @@
 {
-  "name": "javascript-projekt",
+  "name": "victim-site",
   "version": "1.0.0",
   "description": "",
   "main": "script.js",
@@ -13,7 +13,6 @@
   "dependencies": {
     "@netlify/blobs": "^8.2.0",
     "@netlify/functions": "^3.0.4",
-    "busboy": "^1.6.0",
-    "netlify/plugin-inline-functions-env": "^1.0.0"
+    "busboy": "^1.6.0"
   }
 }
