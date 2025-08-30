@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auth0 Prihlásenie</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+        #auth-nav {
+            margin-bottom: 20px;
+        }
+        #protected-content {
+            display: none;
+            border: 1px solid #ccc;
+            padding: 15px;
+            margin-top: 20px;
+        }
+        .hidden {
+            display: none;
+        }
+        .container {
+            background-color: rgba(0, 0, 0, 0.4);
+            padding: 25px 50px;
+            border-radius: 5px;
+        }
+        .btn {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            background-color: #4f98e7;
+            color: white;
+            margin-right: 10px;
+        }
+        .btn:hover {
+            background-color: #0056b3;
+        }
+        .text a {
+             color: #4595e9;
+             text-decoration: none;
+        }
+         .text a:hover {
+             text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="form-control">
+            <h1>Auth0 login</h1>
+        </div>
+
+        <div id="user-info" class="hidden">
+            <h2 style="margin-top: 60px;">User information</h2>
+            <p><strong>Name:</strong> <span id="user-name"></span></p>
+            <p style="margin-bottom:40px;margin-top: 25px;"><strong>Email: </strong> <span id="user-email"></span></p>
+        </div>
+
+        <div id="auth-nav">
+            <button class="btn" id="login-btn">Login</button>
+            <button class="btn" id="logout-btn" class="hidden">Logout</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.auth0.com/js/auth0-spa-js/2.0/auth0-spa-js.production.js"></script>
+
+    <script>
+        // ===== Cookie helper functions =====
+        function setCookie(name, value, days) {
+          const d = new Date();
+          d.setTime(d.getTime() + (days*24*60*60*1000));
+          document.cookie = `${name}=${value};expires=${d.toUTCString()};path=/`;
+        }
+        function getCookie(name) {
+          const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+          return match ? match[2] : null;
+        }
+        function deleteCookie(name) {
+          document.cookie = name + "=; Max-Age=0; path=/";
+        }
+        // ==================================
+
+        window.addEventListener("DOMContentLoaded", async () => {
+
+            let auth0Client = null;
+
+            const auth0Config = {
+                domain: "dev-c3deovvqw0oe0w0r.us.auth0.com", 
+                clientId: "qDBcwQ6KCqI7SOvRZo1KwjCwIaD50NVO", 
+                authorizationParams: {
+                     redirect_uri: window.location.origin
+                }
+            };
+
+            const loginBtn = document.getElementById("login-btn");
+            const logoutBtn = document.getElementById("logout-btn");
+            const userInfoDiv = document.getElementById("user-info");
+            const userNameSpan = document.getElementById("user-name");
+            const userEmailSpan = document.getElementById("user-email");
+            const protectedContentDiv = document.getElementById("protected-content"); 
+
+            const login = async () => {
+                 if (!auth0Client) {
+                     console.error("Auth0 client not initialized.");
+                     return;
+                 }
+                try {
+                   await auth0Client.loginWithRedirect();
+                } catch (error) {
+                    console.error("Login failed:", error);
+                }
+            };
+
+            const logout = async () => {
+                if (!auth0Client) return;
+                deleteCookie("auth_token"); // vymaž cookie
+                try {
+                   await auth0Client.logout({
+                       logoutParams: {
+                           returnTo: window.location.origin
+                       }
+                   });
+                } catch (error) {
+                     console.error("Logout failed:", error);
+                }
+            };
+
+            if (loginBtn) loginBtn.addEventListener("click", login); 
+            if (logoutBtn) logoutBtn.addEventListener("click", logout);
+
+            const configureClient = async () => {
+                if (auth0Config.domain.startsWith("__AUTH0_") || auth0Config.clientId.startsWith("__AUTH0_")) {
+                    console.error("FATAL ERROR: Auth0 Domain or Client ID were not properly replaced during build.");
+                    document.body.innerHTML = "<h1>Chyba konfigurácie!</h1><p>Prosím, kontaktujte administrátora webu. Konfigurácia prihlásenia zlyhala.</p>";
+                    return; 
+                }
+
+                try {
+                   auth0Client = await auth0.createAuth0Client(auth0Config);
+
+                    await updateUI();
+
+                    const query = window.location.search;
+                    if (query.includes("code=") && query.includes("state=")) {
+                        console.log("Spracúvam callback z Auth0...");
+                        try {
+                            await auth0Client.handleRedirectCallback();
+                            const token = await auth0Client.getTokenSilently();
+                            setCookie("auth_token", token, 1); // uložíme token do cookie
+                            console.log("Callback spracovaný úspešne.");
+                            window.history.replaceState({}, document.title, window.location.pathname);
+                        } catch (e) {
+                            console.error("Chyba pri spracovaní Auth0 callbacku:", e);
+                            alert("Chyba pri prihlasovaní. Prosím, skúste to znova. Detaily: " + e.message);
+                        }
+                        await updateUI(); 
+                    }
+
+                } catch (error) {
+                    console.error("Nepodarilo sa inicializovať Auth0 klienta:", error);
+                    alert("Nepodarilo sa nastaviť prihlásenie. Prosím, kontaktujte administrátora.");
+                }
+            };
+
+            const updateUI = async () => {
+                console.log("Aktualizujem UI...");
+                if (!auth0Client) {
+                    console.error("updateUI: Auth0 klient nie je inicializovaný.");
+                    loginBtn.classList.remove("hidden");
+                    if (logoutBtn) logoutBtn.classList.add("hidden"); 
+                    if (userInfoDiv) userInfoDiv.classList.add("hidden"); 
+                    if (protectedContentDiv) protectedContentDiv.style.display = "none"; 
+                    return;
+                }
+
+                let user = null;
+                let token = getCookie("auth_token");
+
+                if (token) {
+                    try {
+                        const res = await fetch(`https://${auth0Config.domain}/userinfo`, {
+                            headers: { Authorization: `Bearer ${token}` }
+                        });
+                        if (res.ok) {
+                            user = await res.json();
+                            console.log("Používateľ z cookie tokenu:", user);
+                        } else {
+                            console.warn("Token už možno nie je platný, mažem cookie.");
+                            deleteCookie("auth_token");
+                        }
+                    } catch (e) {
+                        console.error("Chyba pri volaní /userinfo:", e);
+                        deleteCookie("auth_token");
+                    }
+                }
+
+                const isAuthenticated = await auth0Client.isAuthenticated();
+                if (!user && isAuthenticated) {
+                    user = await auth0Client.getUser();
+                }
+
+                if (user) {
+                    if (loginBtn) loginBtn.classList.add("hidden");
+                    if (logoutBtn) logoutBtn.classList.remove("hidden"); 
+                    if (userInfoDiv) userInfoDiv.classList.remove("hidden"); 
+                    if (protectedContentDiv) { 
+                         protectedContentDiv.style.display = "block";
+                     }
+
+                    if (userNameSpan) userNameSpan.textContent = user.name || user.nickname || user.email || "Neznáme meno/email"; 
+                    if (userEmailSpan) userEmailSpan.textContent = user.email || "Neznámy email"; 
+                } else {
+                    if (loginBtn) loginBtn.classList.remove("hidden"); 
+                    if (logoutBtn) logoutBtn.classList.add("hidden"); 
+                    if (userInfoDiv) userInfoDiv.classList.add("hidden"); 
+                    if (protectedContentDiv) { 
+                         protectedContentDiv.style.display = "none";
+                    }
+
+                    if (userNameSpan) userNameSpan.textContent = ""; 
+                    if (userEmailSpan) userEmailSpan.textContent = ""; 
+                }
+            };
+
+            configureClient();
+        }); 
+    </script>
+</body>
+</html>
