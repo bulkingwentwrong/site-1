@@ -62,8 +62,8 @@
 
     window.addEventListener("DOMContentLoaded", async () => {
       const auth0Config = {
-        domain: "dev-c3deovvqw0oe0w0r.us.auth0.com",
-        clientId: "Teyh1HYDT1OLr5QMyRiJC4ZBZmCFq9Q2",
+        domain: process.env.AUTH0_DOMAIN,
+        clientId: process.env.AUTH0_CLIENT_ID,
         authorizationParams: { redirect_uri: window.location.origin }
       };
 
